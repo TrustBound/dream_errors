@@ -14,7 +14,7 @@ Dream Errors depends on no Dream package, also not for its tests. So the tests a
 Every code block in the README, the guide, the doc comments and the release notes is a copy of a tested file. Dream Snippets checks each block against its file. It runs from the small project in `standards/`, so that Dream Errors itself needs no Dream package: run `make check-snippets`.
 
 1. Put the code in a file in `test/snippets`, and add a test for it to `test/dream_errors/snippets_test.gleam`.
-2. Put a heading directly above the block. End the heading with the "Tested snippet" badge, which links to the file at the release tag, for example `https://github.com/TrustBound/dream_errors/blob/2.0.0/test/snippets/to_error.gleam`. Add `#L4-L9` to the link for a part of a file.
+2. Put a heading directly above the block. End the heading with the "Tested snippet" badge, which links to the file at the release tag, for example `https://github.com/TrustBound/dream_errors/blob/2.0.0/test/snippets/store_error_to_error.gleam`. Add `#L4-L9` to the link for a part of a file.
 3. In the README, add the guide badge after the tested snippet badge. It links to the section of the guide that shows the same code.
 4. Give each fence a language.
 

@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   measures the line coverage with `cover` and fails below 100%.
 - Dream Snippets checks the docs from the project in `standards/`.
 - Every public function has a doc comment with a tested example.
+- The examples name the mapping function after the error type, as in
+  `store_error_to_error`. Two packages then never give one file two
+  functions with the same name.
 
 ### Removed
 - `message`, `cause` and `kind_name`. Use `get_message`, `get_cause`
@@ -60,11 +63,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 +  NotFound(message: String, cause: cause)
 ```
 
-#### Build a NotFound with its cause <a href="https://github.com/TrustBound/dream_errors/compare/1.0.0...2.0.0#diff-47d9787e88c77fec5edf566b407e760d08087082e01523bc168b441599350c32"><img align="right" alt="Tested diff" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-diff-lightgreen.svg?style=flat-square"></a>
+#### Build a NotFound with its cause, in the mapping function of the guide <a href="https://github.com/TrustBound/dream_errors/compare/1.0.0...2.0.0#diff-52285850c8e45b21266785c7dd236f26d6ebb1c95ff551be3e6e7b5c482d73fc"><img align="right" alt="Tested diff" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-diff-lightgreen.svg?style=flat-square"></a>
 
 ```diff
---- a/test/snippets/to_error.gleam
-+++ b/test/snippets/to_error.gleam
+--- a/docs/guides/using-dream-errors.md
++++ b/docs/guides/using-dream-errors.md
+-pub fn to_error(error: StoreError) -> Error(StoreError) {
++pub fn store_error_to_error(error: StoreError) -> Error(StoreError) {
+   case error {
 -    KeyMissing(key:) -> NotFound("no value for key " <> key)
 +    KeyMissing(key:) -> NotFound("no value for key " <> key, error)
 ```

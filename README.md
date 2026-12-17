@@ -49,7 +49,7 @@ Give your package the same shape. The guide shows how to [map a package error](h
 
 | Feature                 | What you get                                                              |
 | ----------------------- | ------------------------------------------------------------------------- |
-| 🗺️ **`to_error`**       | One function sends each case of your error to a variant                   |
+| 🗺️ **One mapping function** | A function such as `store_error_to_error` sends each case of your error to a variant |
 | 📦 **One dependency**   | The Gleam standard library and nothing else                               |
 
 ## A Quick Example
