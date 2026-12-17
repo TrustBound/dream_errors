@@ -11,12 +11,14 @@ import snippets/exact_cause.{is_taken}
 import snippets/log_line.{log_line}
 import snippets/map_cause.{Store, from_store}
 import snippets/store_error.{store_error}
-import snippets/to_error.{KeyMissing, KeyTaken, StoreDown, to_error}
+import snippets/store_error_to_error.{
+  KeyMissing, KeyTaken, StoreDown, store_error_to_error,
+}
 import testing.{type Test, describe, expect_equal, it}
 
 pub fn tests() -> List(Test) {
   list.flatten([
-    describe("mapping a store error", to_error_tests()),
+    describe("mapping a store error", store_error_to_error_tests()),
     describe("answering the user of an app", answer_tests()),
     describe("matching one exact cause", exact_cause_tests()),
     describe("writing a log line", log_line_tests()),
@@ -28,14 +30,14 @@ pub fn tests() -> List(Test) {
   ])
 }
 
-fn to_error_tests() -> List(Test) {
+fn store_error_to_error_tests() -> List(Test) {
   [
     it("reports a missing key as a missing thing, with the key", fn() {
       // Arrange
       let store_error = KeyMissing("a")
 
       // Act
-      let found = to_error(store_error)
+      let found = store_error_to_error(store_error)
 
       // Assert
       expect_equal(
@@ -49,7 +51,7 @@ fn to_error_tests() -> List(Test) {
       let store_error = KeyTaken("a")
 
       // Act
-      let found = to_error(store_error)
+      let found = store_error_to_error(store_error)
 
       // Assert
       expect_equal(
@@ -63,7 +65,7 @@ fn to_error_tests() -> List(Test) {
       let store_error = StoreDown("no disk")
 
       // Act
-      let found = to_error(store_error)
+      let found = store_error_to_error(store_error)
 
       // Assert
       expect_equal(

@@ -71,6 +71,10 @@ Every Dream package names a function that reads a property `get_` with the prope
 
 Each public function has a doc comment with an example on HexDocs. The tests run each example, and Dream Snippets checks that each doc block is the same as the tested file.
 
+### The mapping function has the name of the error type
+
+The examples call the mapping function `store_error_to_error`, not `to_error`. Name yours after your own error type. Then two packages never give one file two functions with the same name.
+
 ## Removed
 
 - `message(error)`: use `get_message(error)`
@@ -100,11 +104,14 @@ Each public function has a doc comment with an example on HexDocs. The tests run
 5. Set the version range of `dream_errors` in your `gleam.toml` to
    `>= 2.0.0 and < 3.0.0`.
 
-#### Build a NotFound with its cause <a href="https://github.com/TrustBound/dream_errors/compare/1.0.0...2.0.0#diff-47d9787e88c77fec5edf566b407e760d08087082e01523bc168b441599350c32"><img align="right" alt="Tested diff" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-diff-lightgreen.svg?style=flat-square"></a>
+#### Build a NotFound with its cause, in the mapping function of the guide <a href="https://github.com/TrustBound/dream_errors/compare/1.0.0...2.0.0#diff-52285850c8e45b21266785c7dd236f26d6ebb1c95ff551be3e6e7b5c482d73fc"><img align="right" alt="Tested diff" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-diff-lightgreen.svg?style=flat-square"></a>
 
 ```diff
---- a/test/snippets/to_error.gleam
-+++ b/test/snippets/to_error.gleam
+--- a/docs/guides/using-dream-errors.md
++++ b/docs/guides/using-dream-errors.md
+-pub fn to_error(error: StoreError) -> Error(StoreError) {
++pub fn store_error_to_error(error: StoreError) -> Error(StoreError) {
+   case error {
 -    KeyMissing(key:) -> NotFound("no value for key " <> key)
 +    KeyMissing(key:) -> NotFound("no value for key " <> key, error)
 ```

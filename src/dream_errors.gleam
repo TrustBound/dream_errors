@@ -8,7 +8,7 @@
 //// never text for the users of an app: it can name tables, constraints,
 //// hosts and keys. Show your own text to users.
 ////
-//// ### Map a package error <a href="https://github.com/TrustBound/dream_errors/blob/2.0.0/test/snippets/to_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Map a package error <a href="https://github.com/TrustBound/dream_errors/blob/2.0.0/test/snippets/store_error_to_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// import dream_errors.{type Error, Conflict, NotFound, Unavailable}
@@ -21,7 +21,7 @@
 //// }
 ////
 //// /// Maps a store error to the shared error, with the store error as the cause.
-//// pub fn to_error(error: StoreError) -> Error(StoreError) {
+//// pub fn store_error_to_error(error: StoreError) -> Error(StoreError) {
 ////   case error {
 ////     KeyMissing(key:) -> NotFound("no value for key " <> key, error)
 ////     KeyTaken(key:) -> Conflict("the key " <> key <> " has a value", error)
@@ -90,7 +90,7 @@ pub fn get_message(error: Error(cause)) -> String {
 ///
 /// ```gleam
 /// import dream_errors.{type Error, get_cause}
-/// import snippets/to_error.{type StoreError}
+/// import snippets/store_error_to_error.{type StoreError}
 ///
 /// /// The store error inside a shared error, for the log of the store.
 /// pub fn store_error(error: Error(StoreError)) -> StoreError {
@@ -110,7 +110,7 @@ pub fn get_cause(error: Error(cause)) -> cause {
 ///
 /// ```gleam
 /// import dream_errors.{type Error, map_cause}
-/// import snippets/to_error.{type StoreError}
+/// import snippets/store_error_to_error.{type StoreError}
 ///
 /// /// The causes of the app: one variant for each package that the app uses.
 /// pub type AppCause {
