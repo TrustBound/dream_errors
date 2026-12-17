@@ -1,70 +1,23 @@
 # Using Dream Errors
 
-`dream_errors.Error(cause)` is the shared error type of the Dream packages. Each package maps its own error to it, and keeps its own error as the `cause`. This guide tells what each variant means, how a package maps its error, and how an app uses it.
+Your package can fail in several ways, and the apps that use it must tell those ways apart. This guide gives the errors of a small store package the shared shape of Dream Errors. Then it handles them in an app: it answers the user, matches one exact case, writes a log line and joins the errors of two packages.
 
-## The shared error type <a href="https://github.com/TrustBound/dream_errors/blob/1.0.0/src/dream_errors.gleam#L35-L54"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+## Contents
 
-```gleam
-/// What went wrong, in terms every Dream package shares. `cause` is the
-/// package's own error, kept whole for logs and for exact matches.
-pub type Error(cause) {
-  /// The thing asked for does not exist. Absence is a result, not a fault, so it has no cause.
-  NotFound(message: String)
-  /// Nothing happened, and running the whole operation again can succeed (a deadlock, a serialization failure).
-  /// `after_seconds` is the delay in seconds before the next try: `Some(n)` when the source knows it, else `None`.
-  /// A delay is zero or more. Dream sends no `retry-after` header for `None` or for a negative delay.
-  Retry(message: String, cause: cause, after_seconds: Option(Int))
-  /// The write clashes with existing state (unique key, existing table).
-  Conflict(message: String, cause: cause)
-  /// The caller's input broke a rule.
-  Invalid(message: String, cause: cause)
-  /// A dependency could not be reached (refused, pool empty).
-  Unavailable(message: String, cause: cause)
-  /// A deadline passed.
-  Timeout(message: String, cause: cause)
-  /// Anything else.
-  Failed(message: String, cause: cause)
-}
-```
+- [Step 1: Map the error of your package](#step-1-map-the-error-of-your-package)
+- [Step 2: Answer the user](#step-2-answer-the-user)
+- [Step 3: Match one exact cause](#step-3-match-one-exact-cause)
+- [Step 4: Write a log line](#step-4-write-a-log-line)
+- [Step 5: Put the errors of two packages in one type](#step-5-put-the-errors-of-two-packages-in-one-type)
+- [What each variant means](#what-each-variant-means)
+- [Common pitfalls](#common-pitfalls)
+- [Where to go next](#where-to-go-next)
 
-## What each variant means
+## Step 1: Map the error of your package
 
-| Variant | Meaning | A package uses it when | Cause |
-| --- | --- | --- | --- |
-| `NotFound` | The thing asked for does not exist. | A query finds no row, a key has no value, a server answers 404. | None. Absence is a result, not a fault. |
-| `Retry` | Nothing happened, and running the whole operation again can succeed. `after_seconds` is the delay before the next try, or `None` when the source does not know it. | A database rolls a transaction back for a deadlock or a serialization failure (`None`). A server answers 503 or 429 with a `retry-after` delay (`Some(n)`). | The error of the package. |
-| `Conflict` | The write clashes with existing state. | A unique key is taken, a table exists already, a version check fails. | The error of the package. |
-| `Invalid` | The input of the caller broke a rule. | A value is out of range, a check constraint fails, a request is malformed. | The error of the package. |
-| `Unavailable` | A dependency could not be reached. | A connection is refused, the pool is empty, a host does not resolve. | The error of the package. |
-| `Timeout` | A deadline passed. | A query, a request or a checkout takes longer than its limit. | The error of the package. |
-| `Failed` | Anything else. | Every other failure, for example a syntax error or a decode error. | The error of the package. |
+The store package keeps its own error type, with one case for each thing that can go wrong. Add a `to_error` function that sends each case to one variant of the shared error. Put the store error in whole as the cause, so that a log and an exact match still have it.
 
-Pick the first variant in the table that is true. When no other variant is true, use `Failed`. Do not use `Failed` for a case that another variant names, because an app then cannot tell the cases apart.
-
-## The message is not for users
-
-The `message` is text for developers and logs only. It can name tables, constraints, columns, hosts and keys, and it can hold parts of the input. Never show it to the users of an app, and never put it in an HTTP response. Show your own text to users.
-
-`message` and `kind_name` give one log line:
-
-### Write a log line <a href="https://github.com/TrustBound/dream_errors/blob/1.0.0/test/snippets/log_line.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-
-```gleam
-import dream_errors.{type Error, kind_name, message}
-
-/// One log line for an error, for developers.
-pub fn log_line(error: Error(cause)) -> String {
-  kind_name(error) <> ": " <> message(error)
-}
-```
-
-For `Unavailable("connection refused", cause)`, the line is `unavailable: connection refused`.
-
-## Map a package error
-
-A package that returns `dream_errors.Error` keeps its own error type, and adds a `to_error` function that maps it. Each case of its error goes to one variant. The package puts its own error in whole as the `cause`, so a log and an exact match still have it.
-
-### Map a package error <a href="https://github.com/TrustBound/dream_errors/blob/1.0.0/test/snippets/to_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Map a package error <a href="https://github.com/TrustBound/dream_errors/blob/2.0.0/test/snippets/to_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_errors.{type Error, Conflict, NotFound, Unavailable}
@@ -79,44 +32,20 @@ pub type StoreError {
 /// Maps a store error to the shared error, with the store error as the cause.
 pub fn to_error(error: StoreError) -> Error(StoreError) {
   case error {
-    KeyMissing(key:) -> NotFound("no value for key " <> key)
+    KeyMissing(key:) -> NotFound("no value for key " <> key, error)
     KeyTaken(key:) -> Conflict("the key " <> key <> " has a value", error)
     StoreDown(reason:) -> Unavailable("the store is down: " <> reason, error)
   }
 }
 ```
 
-`NotFound` takes no cause. A missing key is a result that the caller asked about, not a fault of the store.
+Every variant takes the cause, `NotFound` too. Two kinds of absence can mean different things. A search server can answer 404 for a missing document, which is normal. It can also answer 404 for a missing index, which means that the app is set up wrong. The cause lets code tell them apart without reading the message.
 
-## Put the errors of two packages in one type
+## Step 2: Answer the user
 
-The `cause` of a store error is a `StoreError`, and the `cause` of another package is its own type. When one function of an app calls both packages, give the app one cause type with a variant for each package. `map_cause` changes the cause, and keeps the variant and the message:
+In the app, match on the variant to choose what happens. The app writes its own text for the user:
 
-### Put a store error into the app error <a href="https://github.com/TrustBound/dream_errors/blob/1.0.0/test/snippets/map_cause.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-
-```gleam
-import dream_errors.{type Error, map_cause}
-import snippets/to_error.{type StoreError}
-
-/// The causes of the app: one variant for each package that the app uses.
-pub type AppCause {
-  Store(StoreError)
-  Search(String)
-}
-
-/// Puts a store error into the error type of the app.
-pub fn from_store(error: Error(StoreError)) -> Error(AppCause) {
-  map_cause(error, Store)
-}
-```
-
-`map_cause` gives a `NotFound` back with no change, because it has no cause. `cause` gives `None` for a `NotFound`, and `Some(cause)` for every other variant.
-
-## Match on the error in an app
-
-Match on the variant to pick what the app does. The app writes its own text for the user:
-
-### Answer with a status and your own text <a href="https://github.com/TrustBound/dream_errors/blob/1.0.0/test/snippets/answer.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Answer with a status and your own text <a href="https://github.com/TrustBound/dream_errors/blob/2.0.0/test/snippets/answer.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_errors.{
@@ -137,9 +66,13 @@ pub fn answer(error: Error(cause)) -> #(Int, String) {
 }
 ```
 
-Match on the `cause` only when the app must tell one exact case apart, for example one key of the store:
+For a missing key of the store, the answer is `#(404, "We could not find that.")`.
 
-### Match one exact cause <a href="https://github.com/TrustBound/dream_errors/blob/1.0.0/test/snippets/exact_cause.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+## Step 3: Match one exact cause
+
+Match on the cause only when the app must tell one exact case apart, for example one key of the store:
+
+### Match one exact cause <a href="https://github.com/TrustBound/dream_errors/blob/2.0.0/test/snippets/exact_cause.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_errors.{type Error, Conflict}
@@ -154,6 +87,66 @@ pub fn is_taken(error: Error(StoreError), key: String) -> Bool {
 }
 ```
 
-## The HTTP status in Dream
+## Step 4: Write a log line
 
-Dream 3.0.0 has `error.from_shared`. It gives the HTTP status of a `dream_errors.Error`, so a Dream controller needs no status table of its own. See the Dream 3.0.0 docs for the status of each variant.
+The message is text for developers and logs. `get_kind_name` and `get_message` give one log line:
+
+### Write a log line <a href="https://github.com/TrustBound/dream_errors/blob/2.0.0/test/snippets/log_line.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_errors.{type Error, get_kind_name, get_message}
+
+/// One log line for an error, for developers.
+pub fn log_line(error: Error(cause)) -> String {
+  get_kind_name(error) <> ": " <> get_message(error)
+}
+```
+
+For `Unavailable("connection refused", cause)`, the line is `unavailable: connection refused`. To log the store error itself, `get_cause` gives it.
+
+## Step 5: Put the errors of two packages in one type
+
+The cause of a store error is a `StoreError`, and the cause of another package is its own type. When one function of the app calls both packages, give the app one cause type with a variant for each package. `map_cause` changes the cause, and keeps the variant and the message:
+
+### Put a store error into the error of the app <a href="https://github.com/TrustBound/dream_errors/blob/2.0.0/test/snippets/map_cause.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_errors.{type Error, map_cause}
+import snippets/to_error.{type StoreError}
+
+/// The causes of the app: one variant for each package that the app uses.
+pub type AppCause {
+  Store(StoreError)
+  Search(String)
+}
+
+/// Puts a store error into the error type of the app.
+pub fn from_store(error: Error(StoreError)) -> Error(AppCause) {
+  map_cause(error, Store)
+}
+```
+
+## What each variant means
+
+| Variant | Meaning | A package uses it when |
+| --- | --- | --- |
+| `NotFound` | The thing asked for does not exist. | A query finds no row, a key has no value, a server answers 404. |
+| `Retry` | Nothing happened, and the same operation can succeed when it runs again. `after_seconds` is the delay before the next try, or `None` when the source does not know it. | A database rolls a transaction back for a deadlock (`None`). A server answers 503 or 429 with a `retry-after` delay (`Some(n)`). |
+| `Conflict` | The write clashes with existing state. | A unique key is taken, a table exists already, a version check fails. |
+| `Invalid` | The input of the caller broke a rule. | A value is out of range, a check constraint fails, a request is malformed. |
+| `Unavailable` | A dependency could not be reached. | A connection is refused, the pool is empty, a host does not resolve. |
+| `Timeout` | A deadline passed. | A query, a request or a checkout takes longer than its limit. |
+| `Failed` | Anything else. | Every other failure, for example a syntax error or a decode error. |
+
+Every variant carries the error of the package as its cause. Pick the first variant in the table that is true.
+
+## Common pitfalls
+
+- **Showing the message to users.** The message can name tables, columns, hosts and keys, and it can hold parts of the input. Never put it in an HTTP response. Show your own text, as in step 2.
+- **Using `Failed` for a case that another variant names.** An app then cannot tell the cases apart. Use `Failed` only when no other variant is true.
+- **Reading the message to find the case.** The text of a message can change in any release. Match on the variant and the cause, as in step 3.
+
+## Where to go next
+
+- The [API reference on HexDocs](https://hexdocs.pm/dream_errors/dream_errors.html) documents each function, with an example.
+- The [changelog](https://github.com/TrustBound/dream_errors/blob/main/CHANGELOG.md) lists the changes of each release, with the steps to upgrade.

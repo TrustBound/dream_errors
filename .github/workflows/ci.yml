@@ -24,6 +24,10 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          # The snippet check runs git diff against the tag of the last
+          # release, so it needs the tags.
+          fetch-depth: 0
 
       # Keep downloaded packages between runs, so gleam does not ask the Hex
       # API to resolve versions on every run. The key is unique per run; the
@@ -48,31 +52,28 @@ jobs:
       - name: Download dependencies
         run: gleam deps download
 
-      - name: Check native coverage support
-        # Coverage counts lines with the native line counters of the BEAM,
-        # which need Erlang/OTP 27 or later with the JIT.
-        run: >-
-          erl -noshell -eval 'case code:coverage_support() of
-          true -> halt(0);
-          false -> io:format("No native coverage support: use Erlang/OTP 27+ with the JIT~n"), halt(1)
-          end.'
-
       - name: Check code format
-        run: gleam format --check src test
+        run: gleam format --check src test standards/src
 
       - name: Build project
-        run: gleam build
+        run: gleam build --warnings-as-errors
 
       - name: Run tests
-        env:
-          CI: "true"
         run: gleam test
+
+      - name: Measure line coverage
+        # Runs the tests with cover, the coverage tool of Erlang, and fails
+        # below 100%. It writes build/coverage/coverage.json for the badge.
+        run: escript scripts/coverage.escript
 
       - name: Build documentation
         run: gleam docs build
 
       - name: Check docs code blocks against tested snippets
-        run: gleam run -m dream_snippets
+        # Dream Snippets runs from a small project of its own, because
+        # Dream Errors depends on no Dream package.
+        working-directory: standards
+        run: gleam run
 
       - name: Read coverage for the badge
         # Runs on every event, so a pull request also shows that the JSON
@@ -84,7 +85,7 @@ jobs:
           set -euo pipefail
           if [ ! -f "$COVERAGE_JSON" ]; then
             echo "Coverage badge failed: $COVERAGE_JSON does not exist."
-            echo "Fix: set coverage.json_path(\"$COVERAGE_JSON\") in the test main."
+            echo "Fix: run scripts/coverage.escript before this step."
             exit 1
           fi
           # The colour rule of the coverage table: green at 100%, red below

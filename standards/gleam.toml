@@ -1,0 +1,8 @@
+name = "dream_errors_standards"
+version = "1.0.0"
+description = "Checks the docs of Dream Errors from outside its own project"
+licences = ["MIT"]
+
+[dependencies]
+gleam_stdlib = ">= 1.0.0 and < 2.0.0"
+dream_snippets = ">= 1.0.0 and < 2.0.0"

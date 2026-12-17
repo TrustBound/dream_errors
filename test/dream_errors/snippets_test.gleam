@@ -4,187 +4,189 @@
 import dream_errors.{
   Conflict, Failed, Invalid, NotFound, Retry, Timeout, Unavailable,
 }
-import dream_test/matchers.{be_equal, or_fail_with, should}
-import dream_test/suite.{type TestSuite}
-import dream_test/unit.{type UnitNode, describe, group, it}
+import gleam/list
 import gleam/option.{None}
-import snippets/answer
+import snippets/answer.{answer}
 import snippets/exact_cause.{is_taken}
-import snippets/log_line
+import snippets/log_line.{log_line}
 import snippets/map_cause.{Store, from_store}
-import snippets/to_error.{KeyMissing, KeyTaken, StoreDown}
+import snippets/store_error.{store_error}
+import snippets/to_error.{KeyMissing, KeyTaken, StoreDown, to_error}
+import testing.{type Test, describe, expect_equal, it}
 
-pub fn tests() -> TestSuite {
-  describe("the code of the docs", [
-    group("to_error.gleam", to_error_tests()),
-    group("answer.gleam", answer_tests()),
-    group("exact_cause.gleam", exact_cause_tests()),
-    group("log_line.gleam", [
-      it("gives the kind name and the message", fn() {
-        // Arrange
-        let error = Unavailable("connection refused", Nil)
-
-        // Act
-        let line = log_line.log_line(error)
-
-        // Assert
-        line
-        |> should
-        |> be_equal("unavailable: connection refused")
-        |> or_fail_with("Expected \"unavailable: connection refused\"")
-      }),
-    ]),
-    group("map_cause.gleam", map_cause_tests()),
+pub fn tests() -> List(Test) {
+  list.flatten([
+    describe("mapping a store error", to_error_tests()),
+    describe("answering the user of an app", answer_tests()),
+    describe("matching one exact cause", exact_cause_tests()),
+    describe("writing a log line", log_line_tests()),
+    describe("reading the error of the store", store_error_tests()),
+    describe(
+      "putting a store error into the error of the app",
+      map_cause_tests(),
+    ),
   ])
 }
 
-fn to_error_tests() -> List(UnitNode) {
+fn to_error_tests() -> List(Test) {
   [
-    it("maps a missing key to NotFound", fn() {
+    it("reports a missing key as a missing thing, with the key", fn() {
       // Arrange
       let store_error = KeyMissing("a")
 
       // Act
-      let found = to_error.to_error(store_error)
+      let found = to_error(store_error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(NotFound("no value for key a"))
-      |> or_fail_with("Expected NotFound(\"no value for key a\")")
+      expect_equal(
+        found,
+        NotFound("no value for key a", KeyMissing("a")),
+        "Expected NotFound(\"no value for key a\", KeyMissing(\"a\"))",
+      )
     }),
-    it("maps a taken key to Conflict", fn() {
+    it("reports a taken key as a clash, with the key", fn() {
       // Arrange
       let store_error = KeyTaken("a")
 
       // Act
-      let found = to_error.to_error(store_error)
+      let found = to_error(store_error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(Conflict("the key a has a value", KeyTaken("a")))
-      |> or_fail_with(
+      expect_equal(
+        found,
+        Conflict("the key a has a value", KeyTaken("a")),
         "Expected Conflict(\"the key a has a value\", KeyTaken(\"a\"))",
       )
     }),
-    it("maps a store that is down to Unavailable", fn() {
+    it("reports a store that is down as unreachable, with the reason", fn() {
       // Arrange
-      let store_error = StoreDown("closed")
+      let store_error = StoreDown("no disk")
 
       // Act
-      let found = to_error.to_error(store_error)
+      let found = to_error(store_error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(Unavailable("the store is down: closed", StoreDown("closed")))
-      |> or_fail_with(
-        "Expected Unavailable(\"the store is down: closed\", StoreDown(\"closed\"))",
+      expect_equal(
+        found,
+        Unavailable("the store is down: no disk", StoreDown("no disk")),
+        "Expected Unavailable(\"the store is down: no disk\", StoreDown(\"no disk\"))",
       )
     }),
   ]
 }
 
-fn answer_tests() -> List(UnitNode) {
+fn answer_tests() -> List(Test) {
   [
-    it("answers a NotFound with 404", fn() {
+    it("answers a missing thing with status 404 and its own text", fn() {
       // Arrange
-      let error = NotFound("no user 7")
+      let error = NotFound("no user 7", Nil)
 
       // Act
-      let found = answer.answer(error)
+      let found = answer(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(#(404, "We could not find that."))
-      |> or_fail_with("Expected #(404, \"We could not find that.\")")
+      expect_equal(
+        found,
+        #(404, "We could not find that."),
+        "Expected #(404, \"We could not find that.\")",
+      )
     }),
-    it("answers a Retry with 503", fn() {
+    it(
+      "answers an operation to try again with status 503 and its own text",
+      fn() {
+        // Arrange
+        let error = Retry("deadlock detected", Nil, None)
+
+        // Act
+        let found = answer(error)
+
+        // Assert
+        expect_equal(
+          found,
+          #(503, "Please try again."),
+          "Expected #(503, \"Please try again.\")",
+        )
+      },
+    ),
+    it(
+      "answers a clash with existing state with status 409 and its own text",
+      fn() {
+        // Arrange
+        let error = Conflict("email taken", Nil)
+
+        // Act
+        let found = answer(error)
+
+        // Assert
+        expect_equal(
+          found,
+          #(409, "That exists already."),
+          "Expected #(409, \"That exists already.\")",
+        )
+      },
+    ),
+    it("answers input that broke a rule with status 400 and its own text", fn() {
       // Arrange
-      let error = Retry("deadlock detected", Nil, None)
+      let error = Invalid("age below zero", Nil)
 
       // Act
-      let found = answer.answer(error)
+      let found = answer(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(#(503, "Please try again."))
-      |> or_fail_with("Expected #(503, \"Please try again.\")")
+      expect_equal(
+        found,
+        #(400, "Please check your input."),
+        "Expected #(400, \"Please check your input.\")",
+      )
     }),
-    it("answers a Conflict with 409", fn() {
+    it("answers an unreachable service with status 503 and its own text", fn() {
       // Arrange
-      let error = Conflict("users_email_key", Nil)
+      let error = Unavailable("connection refused", Nil)
 
       // Act
-      let found = answer.answer(error)
+      let found = answer(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(#(409, "That exists already."))
-      |> or_fail_with("Expected #(409, \"That exists already.\")")
+      expect_equal(
+        found,
+        #(503, "Please try again soon."),
+        "Expected #(503, \"Please try again soon.\")",
+      )
     }),
-    it("answers an Invalid with 400", fn() {
+    it("answers a passed deadline with status 503 and its own text", fn() {
       // Arrange
-      let error = Invalid("email is empty", Nil)
+      let error = Timeout("no answer in 5 s", Nil)
 
       // Act
-      let found = answer.answer(error)
+      let found = answer(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(#(400, "Please check your input."))
-      |> or_fail_with("Expected #(400, \"Please check your input.\")")
+      expect_equal(
+        found,
+        #(503, "Please try again soon."),
+        "Expected #(503, \"Please try again soon.\")",
+      )
     }),
-    it("answers an Unavailable with 503", fn() {
+    it("answers any other failure with status 500 and its own text", fn() {
       // Arrange
-      let error = Unavailable("refused", Nil)
+      let error = Failed("disk full", Nil)
 
       // Act
-      let found = answer.answer(error)
+      let found = answer(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(#(503, "Please try again soon."))
-      |> or_fail_with("Expected #(503, \"Please try again soon.\")")
-    }),
-    it("answers a Timeout with 503", fn() {
-      // Arrange
-      let error = Timeout("no answer", Nil)
-
-      // Act
-      let found = answer.answer(error)
-
-      // Assert
-      found
-      |> should
-      |> be_equal(#(503, "Please try again soon."))
-      |> or_fail_with("Expected #(503, \"Please try again soon.\")")
-    }),
-    it("answers a Failed with 500", fn() {
-      // Arrange
-      let error = Failed("syntax error", Nil)
-
-      // Act
-      let found = answer.answer(error)
-
-      // Assert
-      found
-      |> should
-      |> be_equal(#(500, "Something went wrong."))
-      |> or_fail_with("Expected #(500, \"Something went wrong.\")")
+      expect_equal(
+        found,
+        #(500, "Something went wrong."),
+        "Expected #(500, \"Something went wrong.\")",
+      )
     }),
   ]
 }
 
-fn exact_cause_tests() -> List(UnitNode) {
+fn exact_cause_tests() -> List(Test) {
   [
-    it("gives True for a Conflict of the same key", fn() {
+    it("finds the clash of the same key", fn() {
       // Arrange
       let error = Conflict("taken", KeyTaken("a"))
 
@@ -192,12 +194,9 @@ fn exact_cause_tests() -> List(UnitNode) {
       let found = is_taken(error, "a")
 
       // Assert
-      found
-      |> should
-      |> be_equal(True)
-      |> or_fail_with("Expected True")
+      expect_equal(found, True, "Expected the clash of key a")
     }),
-    it("gives False for a Conflict of another key", fn() {
+    it("ignores the clash of another key", fn() {
       // Arrange
       let error = Conflict("taken", KeyTaken("b"))
 
@@ -205,30 +204,62 @@ fn exact_cause_tests() -> List(UnitNode) {
       let found = is_taken(error, "a")
 
       // Assert
-      found
-      |> should
-      |> be_equal(False)
-      |> or_fail_with("Expected False")
+      expect_equal(found, False, "Expected no match for key b")
     }),
-    it("gives False for another variant", fn() {
+    it("ignores another kind of error with the same cause", fn() {
       // Arrange
-      let error = NotFound("no value for key a")
+      let error = NotFound("no value for key a", KeyTaken("a"))
 
       // Act
       let found = is_taken(error, "a")
 
       // Assert
-      found
-      |> should
-      |> be_equal(False)
-      |> or_fail_with("Expected False")
+      expect_equal(
+        found,
+        False,
+        "Expected no match for an error that is not a clash",
+      )
     }),
   ]
 }
 
-fn map_cause_tests() -> List(UnitNode) {
+fn log_line_tests() -> List(Test) {
   [
-    it("puts the store error into Store", fn() {
+    it("starts with the kind and ends with the message", fn() {
+      // Arrange
+      let error = Unavailable("connection refused", Nil)
+
+      // Act
+      let found = log_line(error)
+
+      // Assert
+      expect_equal(
+        found,
+        "unavailable: connection refused",
+        "Expected \"unavailable: connection refused\"",
+      )
+    }),
+  ]
+}
+
+fn store_error_tests() -> List(Test) {
+  [
+    it("gives the store error of a missing key", fn() {
+      // Arrange
+      let error = NotFound("no value for key a", KeyMissing("a"))
+
+      // Act
+      let found = store_error(error)
+
+      // Assert
+      expect_equal(found, KeyMissing("a"), "Expected KeyMissing(\"a\")")
+    }),
+  ]
+}
+
+fn map_cause_tests() -> List(Test) {
+  [
+    it("keeps a clash a clash, with the store error inside", fn() {
       // Arrange
       let error = Conflict("the key a has a value", KeyTaken("a"))
 
@@ -236,23 +267,25 @@ fn map_cause_tests() -> List(UnitNode) {
       let found = from_store(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(Conflict("the key a has a value", Store(KeyTaken("a"))))
-      |> or_fail_with("Expected the cause Store(KeyTaken(\"a\"))")
+      expect_equal(
+        found,
+        Conflict("the key a has a value", Store(KeyTaken("a"))),
+        "Expected the cause Store(KeyTaken(\"a\"))",
+      )
     }),
-    it("keeps NotFound", fn() {
+    it("keeps a missing thing missing, with the store error inside", fn() {
       // Arrange
-      let error = NotFound("no value for key a")
+      let error = NotFound("no value for key a", KeyMissing("a"))
 
       // Act
       let found = from_store(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(NotFound("no value for key a"))
-      |> or_fail_with("Expected NotFound(\"no value for key a\")")
+      expect_equal(
+        found,
+        NotFound("no value for key a", Store(KeyMissing("a"))),
+        "Expected the cause Store(KeyMissing(\"a\"))",
+      )
     }),
   ]
 }
