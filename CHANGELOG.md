@@ -5,7 +5,7 @@ All notable changes to Dream Errors are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.0] - 2026-12-16
+## [2.0.0] - Unreleased
 
 ### Changed
 - **Breaking:** `NotFound` carries the package's own error as its
@@ -23,7 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The tests are plain Gleam tests. Dream Errors has no Dream package in
   `gleam.toml`, also not for development. `scripts/coverage.escript`
   measures the line coverage with `cover` and fails below 100%.
-- Dream Snippets checks the docs from the project in `standards/`.
+- Dream Snippets checks each code block of the docs. It runs from
+  `standards/`, a small project of its own that is not published, so
+  the package needs no Dream package. `make check` and CI run it.
 - Every public function has a doc comment with a tested example.
 - The examples name the mapping function after the error type, as in
   `store_error_to_error`. Two packages then never give one file two
