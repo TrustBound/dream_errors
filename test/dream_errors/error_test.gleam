@@ -1,271 +1,264 @@
-//// Tests for the public API of `dream_errors`.
+//// Tests for the public API of Dream Errors.
 
 import dream_errors.{
-  Conflict, Failed, Invalid, NotFound, Retry, Timeout, Unavailable, cause,
-  kind_name, map_cause, message,
+  Conflict, Failed, Invalid, NotFound, Retry, Timeout, Unavailable, get_cause,
+  get_kind_name, get_message, map_cause,
 }
-import dream_test/matchers.{be_equal, or_fail_with, should}
-import dream_test/suite.{type TestSuite}
-import dream_test/unit.{type UnitNode, describe, group, it}
+import gleam/list
 import gleam/option.{None, Some}
 import gleam/string.{length}
+import testing.{type Test, describe, expect_equal, it}
 
-pub fn tests() -> TestSuite {
-  describe("dream_errors", [
-    group("message", message_tests()),
-    group("cause", cause_tests()),
-    group("map_cause", map_cause_tests()),
-    group("kind_name", kind_name_tests()),
+pub fn tests() -> List(Test) {
+  list.flatten([
+    describe("reading the message", message_tests()),
+    describe("reading the cause", cause_tests()),
+    describe("changing the cause", map_cause_tests()),
+    describe("naming the kind for logs", kind_name_tests()),
   ])
 }
 
-fn message_tests() -> List(UnitNode) {
+fn message_tests() -> List(Test) {
   [
-    it("gives the message of a NotFound", fn() {
+    it("reads the message of a missing thing", fn() {
       // Arrange
-      let error = NotFound("no user 7")
+      let error = NotFound("no user 7", "the cause")
 
       // Act
-      let found = message(error)
+      let found = get_message(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal("no user 7")
-      |> or_fail_with("Expected the message no user 7")
+      expect_equal(found, "no user 7", "Expected the message \"no user 7\"")
     }),
-    it("gives the message of a Retry", fn() {
+    it("reads the message of an operation to try again", fn() {
       // Arrange
       let error = Retry("deadlock detected", "the cause", Some(30))
 
       // Act
-      let found = message(error)
+      let found = get_message(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal("deadlock detected")
-      |> or_fail_with("Expected the message deadlock detected")
+      expect_equal(
+        found,
+        "deadlock detected",
+        "Expected the message \"deadlock detected\"",
+      )
     }),
-    it("gives the message of a Conflict", fn() {
+    it("reads the message of a clash with existing state", fn() {
       // Arrange
-      let error = Conflict("users_email_key", "the cause")
+      let error = Conflict("email taken", "the cause")
 
       // Act
-      let found = message(error)
+      let found = get_message(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal("users_email_key")
-      |> or_fail_with("Expected the message users_email_key")
+      expect_equal(found, "email taken", "Expected the message \"email taken\"")
     }),
-    it("gives the message of an Invalid", fn() {
+    it("reads the message of input that broke a rule", fn() {
       // Arrange
-      let error = Invalid("email is empty", "the cause")
+      let error = Invalid("age below zero", "the cause")
 
       // Act
-      let found = message(error)
+      let found = get_message(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal("email is empty")
-      |> or_fail_with("Expected the message email is empty")
+      expect_equal(
+        found,
+        "age below zero",
+        "Expected the message \"age below zero\"",
+      )
     }),
-    it("gives the message of an Unavailable", fn() {
+    it("reads the message of an unreachable service", fn() {
       // Arrange
       let error = Unavailable("connection refused", "the cause")
 
       // Act
-      let found = message(error)
+      let found = get_message(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal("connection refused")
-      |> or_fail_with("Expected the message connection refused")
+      expect_equal(
+        found,
+        "connection refused",
+        "Expected the message \"connection refused\"",
+      )
     }),
-    it("gives the message of a Timeout", fn() {
+    it("reads the message of a passed deadline", fn() {
       // Arrange
-      let error = Timeout("no answer in 5000 ms", "the cause")
+      let error = Timeout("no answer in 5 s", "the cause")
 
       // Act
-      let found = message(error)
+      let found = get_message(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal("no answer in 5000 ms")
-      |> or_fail_with("Expected the message no answer in 5000 ms")
+      expect_equal(
+        found,
+        "no answer in 5 s",
+        "Expected the message \"no answer in 5 s\"",
+      )
     }),
-    it("gives the message of a Failed", fn() {
+    it("reads the message of any other failure", fn() {
       // Arrange
-      let error = Failed("syntax error", "the cause")
+      let error = Failed("disk full", "the cause")
 
       // Act
-      let found = message(error)
+      let found = get_message(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal("syntax error")
-      |> or_fail_with("Expected the message syntax error")
+      expect_equal(found, "disk full", "Expected the message \"disk full\"")
+    }),
+    it("keeps an empty message as it is", fn() {
+      // Arrange
+      let error = Failed("", "the cause")
+
+      // Act
+      let found = get_message(error)
+
+      // Assert
+      expect_equal(found, "", "Expected an empty message")
     }),
   ]
 }
 
-fn cause_tests() -> List(UnitNode) {
+fn cause_tests() -> List(Test) {
   [
-    it("gives None for a NotFound", fn() {
+    it("reads the cause of a missing thing", fn() {
       // Arrange
-      let error = NotFound("no user 7")
+      let error = NotFound("no user 7", "the cause")
 
       // Act
-      let found = cause(error)
+      let found = get_cause(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(None)
-      |> or_fail_with("Expected None")
+      expect_equal(found, "the cause", "Expected the cause")
     }),
-    it("gives Some(the cause) for a Retry", fn() {
+    it("reads the cause of an operation to try again", fn() {
       // Arrange
       let error = Retry("deadlock detected", "the cause", Some(30))
 
       // Act
-      let found = cause(error)
+      let found = get_cause(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(Some("the cause"))
-      |> or_fail_with("Expected Some(the cause)")
+      expect_equal(found, "the cause", "Expected the cause")
     }),
-    it("gives Some(the cause) for a Conflict", fn() {
+    it("reads the cause of a clash with existing state", fn() {
       // Arrange
-      let error = Conflict("users_email_key", "the cause")
+      let error = Conflict("email taken", "the cause")
 
       // Act
-      let found = cause(error)
+      let found = get_cause(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(Some("the cause"))
-      |> or_fail_with("Expected Some(the cause)")
+      expect_equal(found, "the cause", "Expected the cause")
     }),
-    it("gives Some(the cause) for an Invalid", fn() {
+    it("reads the cause of input that broke a rule", fn() {
       // Arrange
-      let error = Invalid("email is empty", "the cause")
+      let error = Invalid("age below zero", "the cause")
 
       // Act
-      let found = cause(error)
+      let found = get_cause(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(Some("the cause"))
-      |> or_fail_with("Expected Some(the cause)")
+      expect_equal(found, "the cause", "Expected the cause")
     }),
-    it("gives Some(the cause) for an Unavailable", fn() {
+    it("reads the cause of an unreachable service", fn() {
       // Arrange
       let error = Unavailable("connection refused", "the cause")
 
       // Act
-      let found = cause(error)
+      let found = get_cause(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(Some("the cause"))
-      |> or_fail_with("Expected Some(the cause)")
+      expect_equal(found, "the cause", "Expected the cause")
     }),
-    it("gives Some(the cause) for a Timeout", fn() {
+    it("reads the cause of a passed deadline", fn() {
       // Arrange
-      let error = Timeout("no answer in 5000 ms", "the cause")
+      let error = Timeout("no answer in 5 s", "the cause")
 
       // Act
-      let found = cause(error)
+      let found = get_cause(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(Some("the cause"))
-      |> or_fail_with("Expected Some(the cause)")
+      expect_equal(found, "the cause", "Expected the cause")
     }),
-    it("gives Some(the cause) for a Failed", fn() {
+    it("reads the cause of any other failure", fn() {
       // Arrange
-      let error = Failed("syntax error", "the cause")
+      let error = Failed("disk full", "the cause")
 
       // Act
-      let found = cause(error)
+      let found = get_cause(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal(Some("the cause"))
-      |> or_fail_with("Expected Some(the cause)")
+      expect_equal(found, "the cause", "Expected the cause")
     }),
   ]
 }
 
-fn map_cause_tests() -> List(UnitNode) {
+fn map_cause_tests() -> List(Test) {
   [
-    it("keeps a NotFound, which has no cause", fn() {
+    it("changes the cause of a missing thing and keeps the rest", fn() {
       // Arrange
-      let error = NotFound("no user 7")
+      let error = NotFound("no user 7", "the cause")
 
       // Act
       let found = map_cause(error, length)
 
       // Assert
-      found
-      |> should
-      |> be_equal(NotFound("no user 7"))
-      |> or_fail_with("Expected NotFound(\"no user 7\")")
+      expect_equal(
+        found,
+        NotFound("no user 7", 9),
+        "Expected NotFound(\"no user 7\", 9)",
+      )
     }),
-    it("changes the cause of a Retry and keeps the rest", fn() {
+    it(
+      "changes the cause of an operation to try again and keeps the rest",
+      fn() {
+        // Arrange
+        let error = Retry("deadlock detected", "the cause", Some(30))
+
+        // Act
+        let found = map_cause(error, length)
+
+        // Assert
+        expect_equal(
+          found,
+          Retry("deadlock detected", 9, Some(30)),
+          "Expected Retry(\"deadlock detected\", 9, Some(30))",
+        )
+      },
+    ),
+    it(
+      "changes the cause of a clash with existing state and keeps the rest",
+      fn() {
+        // Arrange
+        let error = Conflict("email taken", "the cause")
+
+        // Act
+        let found = map_cause(error, length)
+
+        // Assert
+        expect_equal(
+          found,
+          Conflict("email taken", 9),
+          "Expected Conflict(\"email taken\", 9)",
+        )
+      },
+    ),
+    it("changes the cause of input that broke a rule and keeps the rest", fn() {
       // Arrange
-      let error = Retry("deadlock detected", "the cause", Some(30))
+      let error = Invalid("age below zero", "the cause")
 
       // Act
       let found = map_cause(error, length)
 
       // Assert
-      found
-      |> should
-      |> be_equal(Retry("deadlock detected", 9, Some(30)))
-      |> or_fail_with("Expected Retry(\"deadlock detected\", 9, Some(30))")
+      expect_equal(
+        found,
+        Invalid("age below zero", 9),
+        "Expected Invalid(\"age below zero\", 9)",
+      )
     }),
-    it("changes the cause of a Conflict and keeps the rest", fn() {
-      // Arrange
-      let error = Conflict("users_email_key", "the cause")
-
-      // Act
-      let found = map_cause(error, length)
-
-      // Assert
-      found
-      |> should
-      |> be_equal(Conflict("users_email_key", 9))
-      |> or_fail_with("Expected Conflict(\"users_email_key\", 9)")
-    }),
-    it("changes the cause of an Invalid and keeps the rest", fn() {
-      // Arrange
-      let error = Invalid("email is empty", "the cause")
-
-      // Act
-      let found = map_cause(error, length)
-
-      // Assert
-      found
-      |> should
-      |> be_equal(Invalid("email is empty", 9))
-      |> or_fail_with("Expected Invalid(\"email is empty\", 9)")
-    }),
-    it("changes the cause of an Unavailable and keeps the rest", fn() {
+    it("changes the cause of an unreachable service and keeps the rest", fn() {
       // Arrange
       let error = Unavailable("connection refused", "the cause")
 
@@ -273,132 +266,128 @@ fn map_cause_tests() -> List(UnitNode) {
       let found = map_cause(error, length)
 
       // Assert
-      found
-      |> should
-      |> be_equal(Unavailable("connection refused", 9))
-      |> or_fail_with("Expected Unavailable(\"connection refused\", 9)")
+      expect_equal(
+        found,
+        Unavailable("connection refused", 9),
+        "Expected Unavailable(\"connection refused\", 9)",
+      )
     }),
-    it("changes the cause of a Timeout and keeps the rest", fn() {
+    it("changes the cause of a passed deadline and keeps the rest", fn() {
       // Arrange
-      let error = Timeout("no answer in 5000 ms", "the cause")
+      let error = Timeout("no answer in 5 s", "the cause")
 
       // Act
       let found = map_cause(error, length)
 
       // Assert
-      found
-      |> should
-      |> be_equal(Timeout("no answer in 5000 ms", 9))
-      |> or_fail_with("Expected Timeout(\"no answer in 5000 ms\", 9)")
+      expect_equal(
+        found,
+        Timeout("no answer in 5 s", 9),
+        "Expected Timeout(\"no answer in 5 s\", 9)",
+      )
     }),
-    it("changes the cause of a Failed and keeps the rest", fn() {
+    it("changes the cause of any other failure and keeps the rest", fn() {
       // Arrange
-      let error = Failed("syntax error", "the cause")
+      let error = Failed("disk full", "the cause")
 
       // Act
       let found = map_cause(error, length)
 
       // Assert
-      found
-      |> should
-      |> be_equal(Failed("syntax error", 9))
-      |> or_fail_with("Expected Failed(\"syntax error\", 9)")
+      expect_equal(
+        found,
+        Failed("disk full", 9),
+        "Expected Failed(\"disk full\", 9)",
+      )
+    }),
+    it("keeps an unknown delay of an operation to try again", fn() {
+      // Arrange
+      let error = Retry("deadlock detected", "the cause", None)
+
+      // Act
+      let found = map_cause(error, length)
+
+      // Assert
+      expect_equal(
+        found,
+        Retry("deadlock detected", 9, None),
+        "Expected Retry(\"deadlock detected\", 9, None)",
+      )
     }),
   ]
 }
 
-fn kind_name_tests() -> List(UnitNode) {
+fn kind_name_tests() -> List(Test) {
   [
-    it("gives \"not_found\" for a NotFound", fn() {
+    it("names a missing thing not_found", fn() {
       // Arrange
-      let error = NotFound("no user 7")
+      let error = NotFound("no user 7", "the cause")
 
       // Act
-      let found = kind_name(error)
+      let found = get_kind_name(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal("not_found")
-      |> or_fail_with("Expected the kind name not_found")
+      expect_equal(found, "not_found", "Expected \"not_found\"")
     }),
-    it("gives \"retry\" for a Retry", fn() {
+    it("names an operation to try again retry", fn() {
       // Arrange
       let error = Retry("deadlock detected", "the cause", Some(30))
 
       // Act
-      let found = kind_name(error)
+      let found = get_kind_name(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal("retry")
-      |> or_fail_with("Expected the kind name retry")
+      expect_equal(found, "retry", "Expected \"retry\"")
     }),
-    it("gives \"conflict\" for a Conflict", fn() {
+    it("names a clash with existing state conflict", fn() {
       // Arrange
-      let error = Conflict("users_email_key", "the cause")
+      let error = Conflict("email taken", "the cause")
 
       // Act
-      let found = kind_name(error)
+      let found = get_kind_name(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal("conflict")
-      |> or_fail_with("Expected the kind name conflict")
+      expect_equal(found, "conflict", "Expected \"conflict\"")
     }),
-    it("gives \"invalid\" for an Invalid", fn() {
+    it("names input that broke a rule invalid", fn() {
       // Arrange
-      let error = Invalid("email is empty", "the cause")
+      let error = Invalid("age below zero", "the cause")
 
       // Act
-      let found = kind_name(error)
+      let found = get_kind_name(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal("invalid")
-      |> or_fail_with("Expected the kind name invalid")
+      expect_equal(found, "invalid", "Expected \"invalid\"")
     }),
-    it("gives \"unavailable\" for an Unavailable", fn() {
+    it("names an unreachable service unavailable", fn() {
       // Arrange
       let error = Unavailable("connection refused", "the cause")
 
       // Act
-      let found = kind_name(error)
+      let found = get_kind_name(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal("unavailable")
-      |> or_fail_with("Expected the kind name unavailable")
+      expect_equal(found, "unavailable", "Expected \"unavailable\"")
     }),
-    it("gives \"timeout\" for a Timeout", fn() {
+    it("names a passed deadline timeout", fn() {
       // Arrange
-      let error = Timeout("no answer in 5000 ms", "the cause")
+      let error = Timeout("no answer in 5 s", "the cause")
 
       // Act
-      let found = kind_name(error)
+      let found = get_kind_name(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal("timeout")
-      |> or_fail_with("Expected the kind name timeout")
+      expect_equal(found, "timeout", "Expected \"timeout\"")
     }),
-    it("gives \"failed\" for a Failed", fn() {
+    it("names any other failure failed", fn() {
       // Arrange
-      let error = Failed("syntax error", "the cause")
+      let error = Failed("disk full", "the cause")
 
       // Act
-      let found = kind_name(error)
+      let found = get_kind_name(error)
 
       // Assert
-      found
-      |> should
-      |> be_equal("failed")
-      |> or_fail_with("Expected the kind name failed")
+      expect_equal(found, "failed", "Expected \"failed\"")
     }),
   ]
 }

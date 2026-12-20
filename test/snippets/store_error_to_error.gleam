@@ -8,9 +8,9 @@ pub type StoreError {
 }
 
 /// Maps a store error to the shared error, with the store error as the cause.
-pub fn to_error(error: StoreError) -> Error(StoreError) {
+pub fn store_error_to_error(error: StoreError) -> Error(StoreError) {
   case error {
-    KeyMissing(key:) -> NotFound("no value for key " <> key)
+    KeyMissing(key:) -> NotFound("no value for key " <> key, error)
     KeyTaken(key:) -> Conflict("the key " <> key <> " has a value", error)
     StoreDown(reason:) -> Unavailable("the store is down: " <> reason, error)
   }

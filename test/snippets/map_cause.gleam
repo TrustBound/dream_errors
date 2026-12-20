@@ -1,5 +1,5 @@
 import dream_errors.{type Error, map_cause}
-import snippets/to_error.{type StoreError}
+import snippets/store_error_to_error.{type StoreError}
 
 /// The causes of the app: one variant for each package that the app uses.
 pub type AppCause {
