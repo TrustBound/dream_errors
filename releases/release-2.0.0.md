@@ -1,6 +1,6 @@
 # Dream Errors 2.0.0 Release Notes
 
-**Release Date:** not released yet
+**Release Date:** 2026-12-20
 
 This release gives every variant of the shared error a cause, `NotFound` too. Code can now tell one kind of absence from another by its type, for example a missing document from a missing search index. The functions that read a property now start with `get_`, as in every Dream package.
 
